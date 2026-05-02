@@ -1,0 +1,46 @@
+# === Build Output ===
+/target/
+/dist/
+node_modules/
+
+# === OS/Editor ===
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# === Secrets ===
+sa.toml
+claw.toml
+.env
+.env.*
+!.env.example
+
+# === Local State ===
+MEMORY.md
+memory/
+.sa/
+.claw/
+*.log
+
+# === Backup Files ===
+*.bak
+*.bak2
+*.bak3
+*.bak_*
+*.backup_*
+*.backup
+
+# === Temp Files ===
+*.tmp
+.tmp-*
+
+# === IDE ===
+.vscode/
+.idea/
+*.iml
+
+# === Test Coverage ===
+coverage/
+*.lcov
