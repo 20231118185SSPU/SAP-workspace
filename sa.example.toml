@@ -1,0 +1,342 @@
+# StudyAdministrator (SA) configuration example.
+#
+# Copy this file to `sa.toml` (which is gitignored) and fill secrets.
+
+[llm]
+# Provider base URL.
+# OpenAI-compatible examples:
+# - "https://withapi.mosoft.icu/v1"
+# Anthropic-compatible examples:
+# - "https://api.anthropic.com"
+# - "https://example.com/v1"
+base_url = "https://withapi.mosoft.icu/v1"
+
+# Provider API credential.
+# Put real key in `sa.toml` (NOT committed).
+api_key = "sk-REPLACE_ME"
+
+# Model name.
+# Examples:
+# - OpenAI: "gpt-5.2"
+# - Anthropic: "claude-sonnet-4-5"
+model = "gpt-5.2"
+
+# Wire protocol used for the upstream endpoint.
+#
+# Supported values:
+# - "chat_completions"  => POST /v1/chat/completions
+# - "responses"         => POST /v1/responses
+# - "anthropic_messages"=> POST /v1/messages
+#
+# Alias spellings like "chat-completions", "chat", "anthropic", and "claude"
+# are also accepted.
+#
+# Leave it unset to keep the historical default: "chat_completions".
+# wire_api = "chat_completions"
+
+# Optional explicit auth style.
+#
+# Supported values:
+# - "bearer"
+# - "x_api_key"
+# - "anthropic_auto"
+#
+# Defaults:
+# - chat_completions / responses => bearer
+# - anthropic_messages           => anthropic_auto
+#
+# anthropic_auto behavior:
+# - regular Anthropic-compatible API keys => x-api-key
+# - Anthropic setup/OAuth tokens         => Authorization: Bearer ...
+# auth_style = "anthropic_auto"
+
+# Some providers accept `role: system`, others only accept `role: developer`.
+# This option controls the role-name we use for the "system" instructions.
+# - Empty / missing => defaults to "system"
+# - Example for this provider/channel: "developer"
+system_role_name = "developer"
+
+# Optional reasoning depth / effort for GPT-family reasoning models.
+#
+# This is forwarded as the OpenAI-compatible top-level `reasoning_effort`
+# request field when set.
+#
+# Note: Anthropic `/v1/messages` currently ignores this field in SA.
+#
+# Common values include:
+# - "none"
+# - "minimal"
+# - "low"
+# - "medium"
+# - "high"
+# - "xhigh"
+#
+# Leave it empty / unset to omit the field completely.
+# reasoning_effort = "high"
+
+# DeepSeek-style thinking mode (DeepSeek-v3/Reasoner models).
+# Only applicable when wire_api = "chat_completions".
+# When set, the model returns reasoning_content in the stream,
+# and SA echoes it back in subsequent requests (required by DeepSeek).
+#
+# Example TOML:
+# thinking = { type = "enabled", budget_tokens = 10000 }
+#
+# - type: currently only "enabled" is meaningful; other values are ignored
+# - budget_tokens: optional; caps the reasoning token budget
+#
+# Note: DeepSeek Chat Completions API requires reasoning_content to be
+# echoed back on EVERY request when thinking mode was ever used.
+# SA handles this automatically.
+# thinking = { type = "enabled", budget_tokens = 10000 }
+
+# --- DeepSeek FIM (Fill-In-the-Middle)补全 ---
+# FIM 用于代码续写场景，需要 base_url 改为 /beta 端点。
+#
+# 示例配置:
+# [llm.fim]
+# enabled = true
+# model = "deepseek-v4-pro"     # 可选，默认使用 llm.model
+# max_tokens = 512             # 可选，最大补全 4K tokens
+# temperature = 0.2            # 可选
+#
+# 调用方式: OpenAiClient::fim_completions(&FimCompletionsRequest {
+#     model, prompt, suffix: None, max_tokens, ...
+# })
+# FIM API 端点: POST /fim/completions
+# See: <https://api-docs.deepseek.com/zh-cn/guides/fim_completion>
+
+[compaction]
+# Whether SA should automatically compress long-running conversation history.
+enabled = true
+
+# Top-level conversation persistence is always enabled.
+# SA writes the durable main session to `workspace/sessions/*.jsonl`, and every
+# successful compaction rotation switches to a fresh session file automatically.
+
+# Approximate total request size at which compaction is triggered.
+# This budget includes system/developer prompt, retained history, and tool schemas.
+trigger_tokens = 180000
+
+# Approximate recent-history budget kept verbatim after compaction.
+keep_recent_tokens = 8000
+
+# Budget reserved for the summary generated during compaction.
+reserve_summary_tokens = 4096
+
+# Refuse to compact very short conversations.
+min_messages_to_compact = 8
+
+[dream]
+# Whether SA should run nightly dream-based memory distillation.
+enabled = true
+
+# How many recent daily notes (`memory/YYYY-MM-DD.md`) should be reviewed per run.
+daily_note_lookback_days = 3
+
+# How many recent raw session segments (`sessions/*.jsonl`) should be offered to dream.
+recent_session_segments = 6
+
+# Maximum number of topic memory files (`memory/topics/*.md`) listed in dream context.
+recent_topic_files = 24
+
+[working_memory]
+# Working memory hot buffer — recent messages with importance scores.
+# Model-controlled pinned slots are never evicted automatically.
+#
+# hot_buffer_max_messages: max messages in the hot buffer (evict/summarize on overflow)
+# hot_buffer_max_chars: max total characters in hot buffer
+# importance_threshold: score >= this marks a message as consolidation candidate
+# overflow_compress_fraction: fraction of buffer to compress on overflow (0.33 = 1/3)
+# enable_summarization: if true, compress overflow; if false, just evict
+hot_buffer_max_messages = 12
+hot_buffer_max_chars = 8000
+importance_threshold = 0.6
+overflow_compress_fraction = 0.33
+enable_summarization = true
+
+[privacy]
+# Privacy and PII protection.
+#
+# pii_detection: enable PII scanning on memory writes
+# sanitize_policy: how to handle detected PII — "redact" (replace with [REDACTED:TYPE]),
+#                  "hash" (replace with [HASH:xxxx]), or "none" (no change)
+# recovery_days: days to keep soft-deleted memories before hard deletion
+# enable_hard_delete: permanently delete after recovery period
+pii_detection = true
+sanitize_policy = "redact"
+recovery_days = 30
+enable_hard_delete = true
+
+[cold_storage]
+# L2 cold storage and soft-delete recovery.
+#
+# archive_after_days: how old must an L1 entry be before archivable
+# archive_importance_threshold: entries below this importance score are archivable
+# recovery_days: days to keep soft-deleted entries before hard delete
+# enable_hard_delete: permanently delete expired soft-deleted entries
+# max_entries_per_archive: max entries per single monthly archive file
+archive_after_days = 30
+archive_importance_threshold = 0.3
+recovery_days = 30
+enable_hard_delete = true
+max_entries_per_archive = 500
+
+[cost]
+# Cost budget tracking and enforcement for background LLM operations.
+#
+# daily_token_budget: max tokens per calendar day (100K default)
+# enable_enforcement: skip background ops when budget exhausted
+# log_retention_days: how long to keep daily cost records
+# warning_threshold_ratio: warn when remaining budget falls below this fraction
+daily_token_budget = 100000
+enable_enforcement = true
+log_retention_days = 30
+warning_threshold_ratio = 0.2
+
+[mmr_rerank]
+# Maximum Marginal Relevance reranking for memory search results.
+#
+# lambda: relevance vs diversity trade-off (1.0 = pure relevance, 0.0 = pure diversity)
+# max_selected: maximum results to return after reranking
+# similarity_threshold: debug threshold for grouping near-duplicate results
+lambda = 0.7
+max_selected = 10
+similarity_threshold = 0.95
+
+[server]
+# Where the daemon listens.
+bind = "127.0.0.1:8765"
+
+# WebSocket path (the daemon serves only WS for now).
+ws_path = "/ws"
+
+[workspace]
+# Workspace root where the agent is allowed to operate.
+# (We keep it explicit so the agent doesn't accidentally operate elsewhere.)
+root_dir = "."
+
+# Instruction file the agent loads and injects into the prompt.
+agents_md = "Agents.md"
+
+[skills]
+# Skill search directories; each skill is a directory containing a `SKILL.md`.
+#
+# `~` is expanded to the user home directory by SA.
+dirs = ["~/.codex/skills", "~/.agents/skills"]
+
+[permissions]
+# Non-interactive permission mode.
+#
+# Current supported value:
+# - "bypass"
+#
+# `bypass` means:
+# - SA never opens an approval dialog
+# - execution is still constrained by explicit deny rules and command-scoped
+#   `allowed-tools`
+mode = "bypass"
+
+# Optional global deny rules for tools.
+#
+# Examples:
+# deny_tools = ["Show", "mcp__playwright__*", "Bash(rm -rf *)"]
+deny_tools = []
+
+# Optional global deny rules for skills / commands.
+#
+# Matching commands:
+# - are hidden from the model-visible command list
+# - cannot be read/invoked through `Skill`
+#
+# Examples:
+# deny_commands = ["dangerous-*", "mcp__internal__*"]
+deny_commands = []
+
+[mcp]
+# Enable external MCP (Model Context Protocol) tool servers.
+enabled = false
+
+# Configure one or more MCP servers.
+#
+# Preferred format: `[mcp.<name>]`
+#
+# Transport selection is Codex-like:
+# - set `command` => infer `stdio`
+# - set `url`     => infer `http`
+# - if you specifically need SSE, add `transport = "sse"`
+#
+# Stdio example:
+# [mcp.filesystem]
+# command = "npx"
+# args = ["-y", "@modelcontextprotocol/server-filesystem", "."]
+# cwd = "."
+# tool_timeout_secs = 180
+#
+# `cwd` only applies to `stdio` transports.
+# Relative paths are resolved against the directory containing `sa.toml`.
+#
+# HTTP example:
+# [mcp.remote]
+# url = "https://example.com/mcp"
+# tool_timeout_secs = 180
+#
+# SSE example:
+# [mcp.remote_sse]
+# transport = "sse"
+# url = "https://example.com/mcp/sse"
+# tool_timeout_secs = 180
+
+# Connected MCP tools are exposed to the model as:
+# - `mcp__<server>__<tool>`
+#
+# Example:
+# - `mcp__filesystem__read_file`
+
+[team]
+# Durable multi-agent runtime configuration.
+# auto_resume: whether to resume unfinished work on boot
+# max_active_agents: soft ceiling for concurrently tracked agents
+# max_concurrent_model_calls: shared cap across all agents
+auto_resume = true
+max_active_agents = 4096
+max_concurrent_model_calls = 8
+
+[cache]
+# DeepSeek V4 cache performance monitoring.
+# enabled: whether to track cache hit/miss rates
+# model: pricing model ("v4_flash" or "v4_pro")
+# max_history_size: number of snapshots to retain
+# log_stats: whether to log stats per API call
+enabled = true
+model = "v4_flash"
+max_history_size = 1000
+log_stats = true
+
+[privacy]
+# PII detection and sanitization for memory writes.
+# pii_detection: enable automatic PII scanning
+# sanitize_policy: "redact" (***), "hash" (HASH:xxxxxxxx), "none"
+pii_detection = false
+sanitize_policy = "redact"
+
+[cold_storage]
+# L2 cold storage and soft-delete recovery.
+archive_after_days = 30
+archive_importance_threshold = 0.3
+recovery_days = 30
+enable_hard_delete = true
+max_entries_per_archive = 500
+
+[cost]
+# Cost budget tracking and enforcement.
+daily_token_budget = 100000
+enable_enforcement = true
+log_retention_days = 30
+warning_threshold_ratio = 0.2
+
+[mmr_rerank]
+# Maximum Marginal Relevance reranking for memory search.
+lambda = 0.7
+max_selected = 10
+similarity_threshold = 0.95

@@ -1,0 +1,5 @@
+{
+  "xiaomi/MiMo": "xiaomi-token-plan-cn",
+  "opencode/claude-haiku-4-5": "opencode/gpt-5.4-nano",
+  "opencode/gpt-5.4-nano": "opencode/gpt-5.4-nano"
+}
