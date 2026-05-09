@@ -1,43 +1,16 @@
-# SAP-6.2
+# workspace/
 
-AI agent system: Rust backend (sa-core) + React 19 frontend (WebUI).
+Agent 运行时环境。sa 后端运行时扫描此目录发现技能和配置。
 
-## Build Commands
+## Structure
 
-```bash
-# Rust backend
-export PATH="$PATH:/c/Users/杨先生/.cargo/bin"
-cargo build -p sa --release
-
-# WebUI frontend
-cd WebUI && npm install && npm run build
-
-# Tests
-cd WebUI && npx vitest run
-cargo test -p sa-core
-```
-
-## Architecture
-
-- `sa/` — Rust Cargo workspace (sa-core library + sa binary)
-- `WebUI/` — React 19 + Vite + TypeScript + Tailwind CSS 4
-- `workspace/` — Runtime workspace (skills, memory, config)
-- `docs/` — Investigation reports
-- `bin/` — Compiled binaries
-
-See `AGENTS.md` files in each directory for detailed context.
-
-## Key Patterns
-
-- Memory system: unified SQLite store (`memory_store.rs`) with FTS5
-- Frontend state: Zustand stores
-- Protocol: WebSocket JSON between frontend and backend
-- LLM: OpenAI-compatible API (DeepSeek, etc.)
-- Skills: SKILL.md format, discovered at runtime
+- `skills/` — 已安装的 SKILL.md 技能包（第三方，不要修改）
+- `scripts/` — MCP 辅助脚本（Python）
+- `docs/` — 开发文档与参考
+- `models/` — 模型配置（resolve_map.json）
 
 ## Gotchas
 
-- Cargo not in default PATH — use `export PATH="$PATH:/c/Users/杨先生/.cargo/bin"`
-- `sa.toml` is gitignored (local config with API keys)
-- `workspace/skills/` are third-party installed skills, don't modify
-- `openspec/` and `.omc/` are tool state, gitignored
+- `skills/` 下的技能为第三方安装，不要修改
+- 技能在运行时被 sa 后端热发现，修改后无需重启
+- 技能格式：每个目录包含 SKILL.md
